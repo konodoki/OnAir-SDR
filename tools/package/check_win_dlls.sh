@@ -33,11 +33,11 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 FILES=$T/files; find "$DIR" -type f \( -iname '*.exe' -o -iname '*.dll' \) | sort > "$FILES"
 [ -s "$FILES" ] || { echo "no .exe or .dll in $DIR"; exit 2; }
 
-# objdump -p of every file once, in parallel on all cores (Windows forks are slow: a 130-file package took about 15 minutes in a row)
+# Read the PE headers and sections of every file once, in parallel (Windows forks are slow).
 JOBS=${JOBS:-$(nproc 2>/dev/null || echo 4)}
 mkdir -p "$T/dump" "$T/exp"
 export OBJDUMP T
-awk '{ printf "%d%c%s%c", NR, 0, $0, 0 }' "$FILES" | xargs -0 -n 2 -P "$JOBS" sh -c '"$OBJDUMP" -p "$2" > "$T/dump/$1"' sh
+awk '{ printf "%d%c%s%c", NR, 0, $0, 0 }' "$FILES" | xargs -0 -n 2 -P "$JOBS" sh -c '"$OBJDUMP" -p -h "$2" > "$T/dump/$1"' sh
 
 # imports of one file: "dll function" per line (dll lowercase); exports of one file: one name per line
 imports() {
@@ -73,6 +73,13 @@ while read -r f; do
     n=$((n + 1)); rel=${f#$DIR/}
     if [ $((n % 10)) -eq 0 ]; then echo "DLL check: $n files checked ($rel)" >&2; fi
     imports "$n" | sort -u > "$T/imp"
+    # Windows refuses an image it cannot map ("not a valid application for this OS platform"): 5.1's OnAir.exe carried a .llvmbc
+    # section at 0xC0000000 (SizeOfImage ~3.2 GB). Any section of LLVM bitcode, or an image of 1 GB or more, is a problem.
+    soi=$(awk '$1 == "SizeOfImage" {print $2; exit}' "$T/dump/$n")
+    if [ -n "$soi" ] && [ $((16#$soi)) -ge $((16#40000000)) ]; then problem "$rel has SizeOfImage 0x$soi (1 GB or more): Windows will not load it"; fi
+    if awk '$1 ~ /^[0-9]+$/ && ($2 == ".llvmbc" || $2 == ".llvmcmd") { found = 1 } END { exit !found }' "$T/dump/$n"; then
+        problem "$rel has an LLVM bitcode section (.llvmbc/.llvmcmd)"
+    fi
     for d in $(awk '{print $1}' "$T/imp" | sort -u); do
         if [ -f "$T/exp/$d" ] && locate "${f%/*}" "$d"; then
             # in the folder: every function taken from it must be exported by it

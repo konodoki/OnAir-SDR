@@ -140,3 +140,6 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="1f4d", ATTR{idProduct}=="d803", ENV{ID_SOFTWA
 
 # Fobos SDR (RigExpert), stock and agile firmware
 SUBSYSTEM=="usb", ATTR{idVendor}=="16d0", ATTR{idProduct}=="132e", MODE="0660", GROUP="plugdev", TAG+="uaccess"
+
+# OmniCore SDR (CH32H417 USB bridge)
+SUBSYSTEM=="usb", ATTR{idVendor}=="1a86", ATTR{idProduct}=="5537", MODE="0660", GROUP="plugdev", TAG+="uaccess"

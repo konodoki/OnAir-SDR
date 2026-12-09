@@ -221,7 +221,7 @@ def load_headers():
         for f in sorted(files):
             if f.endswith(".h"):
                 p = os.path.join(base, f)
-                scan_header(os.path.relpath(p, INC), read(p), structs, enums)
+                scan_header(os.path.relpath(p, INC).replace(os.sep, "/"), read(p), structs, enums)
     return structs, enums
 
 

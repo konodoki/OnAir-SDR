@@ -117,6 +117,7 @@ static void contributorsTab() {
     static char filter[64] = "";
     static int view = 0;
     ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted("Based on OnAir by Kristijonas Adomaitis - https://on-air.dev");
     ImGui::TextUnformatted(tr("Thank you to everyone who sent fixes, reported bugs, shared recordings, translated or suggested ideas. The author is Kristijonas Adomaitis."));
     ImGui::TextDisabled("%s", tr("Want your name changed or removed? Tell us on Discord or open an issue."));
     ImGui::PopTextWrapPos();
