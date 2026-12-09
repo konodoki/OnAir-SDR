@@ -3,10 +3,15 @@
 # Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
 # Build OnAir.app (with its libraries inside) and a .dmg disk image for macOS.
-#   tools/package/make_dmg.sh [version]
+#   tools/package/make_dmg.sh [version] [--build-only | --package-only]
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 VERSION=${1:-$(grep -m1 'project(' CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')}
+MODE=${2:-}
+case "$MODE" in
+  ''|--build-only|--package-only) ;;
+  *) echo "unknown argument: $MODE" >&2; exit 2 ;;
+esac
 ARCH=$(uname -m)
 BUILD=build-release
 # Homebrew dependencies from the macOS 15 release runners set the supported floor.
@@ -15,11 +20,14 @@ export MACOSX_DEPLOYMENT_TARGET
 # FFmpeg: the LGPL shared build of tools/package/build_ffmpeg.sh (the same as on Linux), never Homebrew's, which is configured with --enable-gpl.
 # OnAir links its dylibs dynamically; bundle_macos.py copies them into OnAir.app/Contents/Frameworks. The workflow caches $FFMPEG_PREFIX; built here when it is missing.
 FFMPEG_PREFIX=${FFMPEG_PREFIX:-$PWD/$BUILD/ffmpeg}
-[ -f "$FFMPEG_PREFIX/lib/libavcodec.dylib" ] || tools/package/build_ffmpeg.sh "$FFMPEG_PREFIX"
-GEN=""; command -v ninja >/dev/null 2>&1 && GEN="-G Ninja"   # Ninja: faster, and release.yml's compile parts need it (tools/ci_objs.py)
-cmake $GEN -S . -B $BUILD -DDECT2_FFMPEG_PREFIX="$FFMPEG_PREFIX" -DCMAKE_BUILD_TYPE=Release -DDECT2_BUILD_TESTS=OFF -DDECT2_BUILD_APP=ON -DDECT2_HAVE_HAMLIB=ON -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" -DONAIR_VERSION="$VERSION" -DDECT2_WITH_TLS=ON -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"   # TLS: HTTPS for onair-server and the web.on-air.dev heartbeat; libssl/libcrypto are bundled by bundle_macos.py
-[ -z "${ONAIR_PREBUILD_PART:-}" ] || exec tools/package/prebuild_part.sh $BUILD dect2 onair-server onair-extcap   # release.yml: one compile part only
-cmake --build $BUILD -j"$(sysctl -n hw.ncpu)" --target dect2 onair-server onair-extcap
+if [ "$MODE" != --package-only ]; then
+  [ -f "$FFMPEG_PREFIX/lib/libavcodec.dylib" ] || tools/package/build_ffmpeg.sh "$FFMPEG_PREFIX"
+  GEN=""; command -v ninja >/dev/null 2>&1 && GEN="-G Ninja"   # Ninja is also needed for the release compile parts.
+  cmake $GEN -S . -B $BUILD -DDECT2_FFMPEG_PREFIX="$FFMPEG_PREFIX" -DCMAKE_BUILD_TYPE=Release -DDECT2_BUILD_TESTS=OFF -DDECT2_BUILD_APP=ON -DDECT2_HAVE_HAMLIB=ON -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" -DONAIR_VERSION="$VERSION" -DDECT2_WITH_TLS=ON -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"   # bundle_macos.py copies the TLS libraries for onair-server.
+  [ -z "${ONAIR_PREBUILD_PART:-}" ] || exec tools/package/prebuild_part.sh $BUILD dect2 onair-server onair-extcap
+  cmake --build $BUILD -j"$(sysctl -n hw.ncpu)" --target dect2 onair-server onair-extcap
+fi
+[ "$MODE" != --build-only ] || exit 0
 APP=$BUILD/OnAir.app
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
@@ -134,13 +142,23 @@ done
 codesign --force $SIGN_OPTS -s "$SIGN_ID" "$APP" || { echo "Signing the app failed"; codesign -dvvv "$APP" 2>&1 | head -20; exit 1; }
 codesign --verify --deep --strict "$APP" || { echo "error: codesign --verify --deep --strict failed on the finished app"; exit 1; }
 tools/package/check_binaries.sh macos "$APP" || { echo "error: binary check of the app failed"; exit 1; }
-STAGE=$BUILD/dmg
-rm -rf $STAGE && mkdir -p $STAGE
-cp -R "$APP" $STAGE/
-ln -s /Applications $STAGE/Applications
+# Stage the signed app on the same filesystem without copying it. Restore it even if hdiutil fails.
+STAGE=$(mktemp -d "$BUILD/dmg.XXXXXX")
+restore_app() {
+  if [ -d "$STAGE/OnAir.app" ]; then mv "$STAGE/OnAir.app" "$APP" || return; fi
+  rm -f "$STAGE/Applications"
+  rmdir "$STAGE"
+}
+trap restore_app EXIT
+mv "$APP" "$STAGE/"
+ln -s /Applications "$STAGE/Applications"
 DMG="$BUILD/OnAir-$VERSION-macos-$ARCH.dmg"
 rm -f "$DMG"
-hdiutil create -volname "OnAir SDR $VERSION" -srcfolder $STAGE -ov -format UDZO "$DMG" >/dev/null
+du -sh "$STAGE/OnAir.app"
+df -h "$BUILD" "${TMPDIR:-/tmp}"
+hdiutil create -volname "OnAir SDR $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+restore_app
+trap - EXIT
 if [ "$SIGN_ID" != "-" ]; then
   codesign --force --timestamp -s "$SIGN_ID" "$DMG" || { echo "Signing the disk image failed"; exit 1; }
   if [ -n "${ONAIR_NOTARY_KEY_FILE:-}" ] && [ -n "${ONAIR_NOTARY_KEY_ID:-}" ] && [ -n "${ONAIR_NOTARY_ISSUER:-}" ]; then

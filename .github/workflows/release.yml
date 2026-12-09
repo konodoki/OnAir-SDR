@@ -365,8 +365,12 @@ jobs:
             printf '%s' "$NOTARY_API_KEY_P8_BASE64" | base64 -d > "$RUNNER_TEMP/notary.p8"
             { echo "ONAIR_NOTARY_KEY_FILE=$RUNNER_TEMP/notary.p8"; echo "ONAIR_NOTARY_KEY_ID=$NOTARY_KEY_ID"; echo "ONAIR_NOTARY_ISSUER=$NOTARY_ISSUER_ID"; } >> "$GITHUB_ENV"
           fi
-      - name: Build the app and the .dmg
-        run: FFMPEG_PREFIX="$HOME/ffmpeg" tools/package/make_dmg.sh "${{ needs.version.outputs.ver }}"
+      - name: Build the macOS binaries
+        run: FFMPEG_PREFIX="$HOME/ffmpeg" tools/package/make_dmg.sh "${{ needs.version.outputs.ver }}" --build-only
+      - name: Remove downloaded compile parts
+        run: rm -rf -- relparts
+      - name: Bundle the app and create the DMG
+        run: FFMPEG_PREFIX="$HOME/ffmpeg" tools/package/make_dmg.sh "${{ needs.version.outputs.ver }}" --package-only
       - name: Debug symbols
         run: |
           cmake --build build-release --target debug_symbols_zip
