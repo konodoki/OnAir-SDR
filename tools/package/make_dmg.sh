@@ -156,7 +156,12 @@ DMG="$BUILD/OnAir-$VERSION-macos-$ARCH.dmg"
 rm -f "$DMG"
 du -sh "$STAGE/OnAir.app"
 df -h "$BUILD" "${TMPDIR:-/tmp}"
-hdiutil create -volname "OnAir SDR $VERSION" -srcfolder "$STAGE" -ov -format UDZO "$DMG" >/dev/null
+# The automatic image size can run out of space even when the host volume has room.
+# Measure the apparent size and leave room for the image filesystem and its metadata.
+STAGE_KIB=$(du -Ask "$STAGE" | cut -f1)
+IMAGE_MIB=$(( (STAGE_KIB + 1023) / 1024 + 128 ))
+echo "Creating disk image with ${IMAGE_MIB} MiB of capacity"
+hdiutil create -volname "OnAir SDR $VERSION" -srcfolder "$STAGE" -size "${IMAGE_MIB}m" -ov -format UDZO "$DMG" >/dev/null
 restore_app
 trap - EXIT
 if [ "$SIGN_ID" != "-" ]; then
