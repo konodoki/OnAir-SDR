@@ -33,6 +33,11 @@ std::unique_ptr<IqSource> makeRx888(const DeviceInfo& d);
 // ---- icom (IC-R8600 I/Q, receive only)
 void listIcom(std::vector<DeviceInfo>& out);
 std::unique_ptr<IqSource> makeIcom(const DeviceInfo& d);
+#ifdef DECT2_HAVE_OMNICORE
+void listOmnicore(std::vector<DeviceInfo>& out);
+std::unique_ptr<IqSource> makeOmnicore(const DeviceInfo& d);
+std::unique_ptr<TxSink> makeOmnicoreTx(const DeviceInfo& d);
+#endif
 // ---- mirics (SDRplay RSP1 / MSi2500 + MSi001: OnAir's own libusb driver, mirics_usb.cpp)
 void listMirics(std::vector<DeviceInfo>& out);
 std::unique_ptr<IqSource> makeMirics(const DeviceInfo& d);
@@ -73,6 +78,9 @@ std::vector<DeviceInfo> listNativeDevices(std::string& err) {
         native::listWinradio(out);   // ---- winradio
         native::listRx888(out);      // ---- rx888
         native::listIcom(out);       // ---- icom
+#ifdef DECT2_HAVE_OMNICORE
+        native::listOmnicore(out);
+#endif
         native::listSpectran(out);   // ---- spectran
         native::listRsa(out);        // ---- rsa
         native::listSignalHound(out);   // ---- signalhound
@@ -115,6 +123,9 @@ std::vector<DeviceInfo> listNativeDevices(std::string& err) {
 // when its module is installed; their native drivers here are receive-only.
 std::unique_ptr<TxSink> makeNativeTxSink(const DeviceInfo& d) {
     if (d.board == "pluto") return native::makePlutoTx(d);
+#ifdef DECT2_HAVE_OMNICORE
+    if (d.board == "omnicore") return native::makeOmnicoreTx(d);
+#endif
     if (d.board == "usrp") return native::makeUsrpTx(d);
     if (d.board == "spectran") return native::makeSpectranTx(d);   // ---- spectran
     if (d.board == "signalhound") return native::makeSignalHoundTx(d);   // ---- signalhound (the VSG60A / VSG200 generators)
@@ -148,6 +159,9 @@ std::unique_ptr<IqSource> makeNativeSource(const DeviceInfo& d) {
     if (d.board == "g39ddc" || d.board == "g69ddc" || d.board == "g305") return native::makeWinradio(d);   // ---- winradio
     if (d.board == "rx888") return native::makeRx888(d);         // ---- rx888
     if (d.board == "icr8600") return native::makeIcom(d);        // ---- icom
+#ifdef DECT2_HAVE_OMNICORE
+    if (d.board == "omnicore") return native::makeOmnicore(d);
+#endif
     if (d.board == "spectran") return native::makeSpectran(d);   // ---- spectran
     if (d.board == "rsa") return native::makeRsa(d);             // ---- rsa
     if (d.board == "signalhound") return native::makeSignalHound(d);   // ---- signalhound
