@@ -1,5 +1,5 @@
 # Benchmark gate: runs tools/bench/bench_core (portable kernels) and compares each item's cost with tools/bench/baseline.tsv.
-# Nightly and by hand. Shared runners are noisy, so an item fails only when it is more than THRESHOLD_PCT slower than the baseline
+# By hand. Shared runners are noisy, so an item fails only when it is more than THRESHOLD_PCT slower than the baseline
 # in the best of several runs; the table is always written to the job summary. Refresh the baseline with
 #   gh workflow run bench.yml -f update=true     (then copy the printed baseline.tsv into tools/bench/ in a PR)
 name: Benchmarks
@@ -11,8 +11,6 @@ on:
         description: "print a new baseline.tsv instead of comparing"
         type: boolean
         default: false
-  schedule:
-    - cron: "23 4 * * *"
 
 concurrency:
   group: bench-${{ github.ref }}

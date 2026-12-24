@@ -1,5 +1,5 @@
 # Soak tests: the 10 minute session-writer soak and a run of onair-server on its test signal, watching memory and threads through /api/v1/metrics.
-# Weekly and by hand (Actions tab > Soak > Run workflow). Never a PR gate.
+# By hand (Actions tab > Soak > Run workflow). Never a PR gate.
 name: Soak
 
 on:
@@ -8,8 +8,6 @@ on:
       minutes:
         description: "minutes for the server soak"
         default: "60"
-  schedule:
-    - cron: "11 5 * * 0"
 
 concurrency:
   group: soak-${{ github.ref }}

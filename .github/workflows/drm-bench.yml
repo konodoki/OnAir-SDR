@@ -77,8 +77,17 @@ jobs:
         with: { name: drmtool, path: bin }
       - name: Download the recordings (draft release, never published)
         env: { GH_TOKEN: "${{ secrets.BENCH_RELEASE_TOKEN || github.token }}" }
-        run: gh release download ci-drm-recordings -R "$GITHUB_REPOSITORY" -D rec
+        id: recordings
+        run: |
+          found=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft and .tag_name == "ci-drm-recordings") | .id')
+          if [[ -z "$found" ]]; then
+            echo "No ci-drm-recordings draft in $GITHUB_REPOSITORY. Only synthetic measurements are available." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release download ci-drm-recordings -R "$GITHUB_REPOSITORY" -D rec
+          echo "available=true" >> "$GITHUB_OUTPUT"
       - name: Run
+        if: steps.recordings.outputs.available == 'true'
         run: |
           chmod +x bin/*
           mkdir -p out
@@ -88,6 +97,7 @@ jobs:
             tools/drm_bench.sh real bin/drmtool-$w rec out/$w/real.json
           done
       - uses: actions/upload-artifact@v7
+        if: steps.recordings.outputs.available == 'true'
         with: { name: drm-bench-real, path: out, retention-days: 7 }
   synth:
     name: Synthetic ${{ matrix.mode }}

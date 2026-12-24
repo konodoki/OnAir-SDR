@@ -5,7 +5,7 @@ name: Linux distro install check
 on:
   workflow_dispatch:
     inputs:
-      version: { description: "release version to download (no v)", default: "3.9.0" }
+      version: { description: "Release version without v (empty selects the latest published release)", required: false }
       local_deb:
         description: "also re-check the .deb with the Depends rewritten by tools/package/fix_deb_depends.sh"
         type: boolean
@@ -27,7 +27,7 @@ jobs:
         image: [ "linuxmintd/mint27-amd64", "linuxmintd/mint22.3-amd64", "linuxmintd/lmde7-amd64", "ubuntu:26.04", "ubuntu:24.04", "ubuntu:22.04", "debian:13" ]
     defaults: { run: { shell: bash } }
     env:
-      V: ${{ inputs.version || '3.9.0' }}
+      V: ${{ inputs.version }}
       DEBIAN_FRONTEND: noninteractive
     steps:
       - name: System
@@ -41,8 +41,14 @@ jobs:
       - name: Download the release
         run: |
           mkdir -p /dl && cd /dl
+          if [ -z "$V" ]; then
+            url=$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/latest")
+            [[ "$url" == */releases/tag/v* ]] || { echo "::error::No published release in $GITHUB_REPOSITORY"; exit 1; }
+            V=${url##*/v}
+            echo "V=$V" >> "$GITHUB_ENV"
+          fi
           for f in onair_${V}_amd64.deb OnAir-${V}-linux-x86_64.AppImage onair-${V}-linux-x86_64-portable.tar.gz; do
-            curl -fsSL --retry 5 -o "$f" "https://github.com/adswill/OnAir-SDR/releases/download/v${V}/$f"
+            curl -fsSL --retry 5 -o "$f" "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/v${V}/$f"
           done
           ls -l
           dpkg-deb -f onair_${V}_amd64.deb Depends | tr ',' '\n' | sed 's/^ *//' > /dl/depends.txt
