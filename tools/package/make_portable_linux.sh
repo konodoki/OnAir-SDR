@@ -6,7 +6,11 @@
 set -e
 B=$1; OUT=$2
 SRC=${SRC:-/src}   # the source tree (the build container mounts it at /src)
-VERSION=$(grep -m1 'project(' $SRC/CMakeLists.txt | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+# Use the same configured version as the binaries, debug symbols and Debian package.
+VERSION=$(sed -n 's/^ONAIR_VERSION:STRING=//p' "$B/CMakeCache.txt")
+if [ -z "$VERSION" ]; then
+  VERSION=$(grep -m1 'project(' "$SRC/CMakeLists.txt" | sed -E 's/.*VERSION ([0-9.]+).*/\1/')
+fi
 ARCH=$(uname -m)
 D=$(mktemp -d)/onair-$VERSION-linux-$ARCH-portable
 mkdir -p "$D/bin" "$D/lib" "$D/lib/ffmpeg"

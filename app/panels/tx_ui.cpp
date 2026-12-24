@@ -405,6 +405,11 @@ bool startTx(App& a, TxUi& s, const DeviceInfo* radio, const TxModeSpec* mode, b
     } else {
         if (!txClaimRadio(*radio, err)) { DIAG(505722, "The transmit radio could not be claimed (%s), so transmitting did not start.", err.c_str()); s.error = err; return false; }
         s.claimed = true;
+        if (radio->board == "omnicore") {
+            const auto settings = savedRadioSettings(radioKeyOf(*radio));
+            const auto bits = settings.find("iqbits");
+            if (bits != settings.end()) req.tune.radio["iqbits"] = bits->second;
+        }
         sink = makeTxSink(*radio);
         if (!sink) { DIAG(971405, "This radio has no transmit driver in OnAir SDR, so transmitting did not start."); s.error = txUnavailableReason(*radio); if (s.error.empty()) s.error = tr("This radio has no transmit driver in OnAir SDR."); release(s); return false; }
         lim = TxRateLimits{radio->txMinRateHz, radio->txMaxRateHz};

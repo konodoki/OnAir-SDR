@@ -1,0 +1,123 @@
+name: Sync OmniCore with upstream
+
+on:
+  schedule:
+    - cron: '23 * * * *'
+  workflow_dispatch:
+    inputs:
+      failed_run:
+        description: "Release run requesting recovery"
+        required: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: omnicore-sync-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: inputs.failed_run == '' && github.repository == 'konodoki/OnAir-SDR' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      UPSTREAM: https://github.com/adswill/OnAir-SDR.git
+    steps:
+      - name: Check for upstream changes
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          base=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.parents[].sha')
+          if [[ ! "$base" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Expected a single OmniCore commit with exactly one parent."
+            exit 1
+          fi
+          latest=$(git ls-remote --exit-code "$UPSTREAM" refs/heads/main | cut -f1)
+          if [[ "$latest" == "$base" ]]; then
+            echo "Already based on upstream $base."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v7
+        if: steps.check.outputs.changed == 'true'
+        with:
+          fetch-depth: 0
+          # An optional token with Workflows write access can sync upstream workflow edits.
+          token: ${{ secrets.OMNICORE_SYNC_TOKEN || github.token }}
+
+      - name: Replay the OmniCore commit and update main
+        id: replay
+        if: steps.check.outputs.changed == 'true'
+        shell: bash
+        run: |
+          git fetch --no-tags "$UPSTREAM" refs/heads/main
+          latest=$(git rev-parse FETCH_HEAD)
+          if ! git merge-base --is-ancestor "$GITHUB_SHA^" "$latest" ||
+             git merge-base --is-ancestor "$GITHUB_SHA" "$latest"; then
+            echo "::error::Expected exactly one fork commit on top of upstream history."
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --detach "$latest"
+          git cherry-pick "$GITHUB_SHA"
+          git push --force-with-lease="refs/heads/main:$GITHUB_SHA" origin HEAD:refs/heads/main
+
+          base=$(git rev-parse "$GITHUB_SHA^")
+          if ! git diff --quiet "$base" "$latest" -- . ':(exclude)*.md' ':(exclude)docs/**' ':(exclude)website/**' ':(exclude)LICENSE*'; then
+            echo "base=$base" >> "$GITHUB_OUTPUT"
+          fi
+          if ! git diff --quiet "$base" "$latest" -- tools/package/cross_deps_windows.sh packaging/windows/mingw-toolchain.cmake; then
+            echo "prefix=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Custom tokens already trigger push workflows. GITHUB_TOKEN requires dispatch.
+      - name: Run checks for the replayed main
+        if: steps.replay.outputs.base != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CUSTOM_TOKEN: ${{ secrets.OMNICORE_SYNC_TOKEN != '' }}
+          BASE: ${{ steps.replay.outputs.base }}
+          PREFIX: ${{ steps.replay.outputs.prefix }}
+        run: |
+          if [[ "$CUSTOM_TOKEN" == true ]]; then exit 0; fi
+          tools/release/retry.sh gh workflow run ci.yml -R "$GITHUB_REPOSITORY" --ref main -f base="$BASE" -f platforms=linux
+          tools/release/retry.sh gh workflow run ccache-warm.yml -R "$GITHUB_REPOSITORY" --ref main -f base="$BASE"
+          if [[ "$PREFIX" == true ]]; then
+            tools/release/retry.sh gh workflow run win-prefix.yml -R "$GITHUB_REPOSITORY" --ref main
+          fi
+
+  releases:
+    if: github.repository == 'konodoki/OnAir-SDR' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Wait for the notifying Release to finish
+        if: inputs.failed_run != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.failed_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]] || exit 1
+          for i in {1..24}; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.status')
+            if [[ "$state" == completed ]]; then exit 0; fi
+            sleep 5
+          done
+          echo "::warning::Release is still finishing. The scheduled check will follow up."
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          sparse-checkout: tools/release/sync_upstream.sh
+          sparse-checkout-cone-mode: false
+          token: ${{ secrets.OMNICORE_SYNC_TOKEN || github.token }}
+      - name: Build new stable tags on their own adapted commits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: https://github.com/adswill/OnAir-SDR.git
+        run: bash tools/release/sync_upstream.sh

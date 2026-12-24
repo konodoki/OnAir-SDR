@@ -1,15 +1,13 @@
 # Builds the macOS dependency bundle once per architecture: the Homebrew libraries and tools of .github/actions/release-setup/macos-deps.txt
 # and the LGPL shared FFmpeg (tools/package/build_ffmpeg.sh). release-setup then unpacks them in seconds instead of ~3.5 min of brew install
-# and ~3.4 min of FFmpeg per macOS job. It runs by itself when a push changes macos-deps.txt, build_ffmpeg.sh or macos_deps.py (the bundle id
-# changes), and by hand: Actions > macOS dependency bundle > Run workflow. Nothing is built when the bundle for the current id is already there.
-# Then commit the printed sha256 lines as .github/actions/release-setup/macos-deps.sha256.
+# and ~3.4 min of FFmpeg per macOS job. Called by Release or run manually.
+# The fork checks the GitHub digest of each artifact uploaded by github-actions[bot].
 # The files go on the draft pre-release "macos-deps-<id>": a draft is never on the public release list, sends no "published" event
 # (nix.yml) and is never offered by the app's updater.
 name: macOS dependency bundle
 
 on:
-  push:
-    paths: ['.github/actions/release-setup/macos-deps.txt', '.github/actions/release-setup/macos_deps.py', 'tools/package/build_ffmpeg.sh']
+  workflow_call:
   workflow_dispatch:
     inputs:
       force:
@@ -37,7 +35,11 @@ jobs:
       - id: c
         run: |
           ID=$(python3 .github/actions/release-setup/macos_deps.py id)
-          N=$(gh release view "macos-deps-$ID" -R "$GITHUB_REPOSITORY" --json assets -q '.assets|length' 2>/dev/null || echo 0)
+          N=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "
+            .[] | select(.tag_name == \"macos-deps-$ID\") |"'
+            if .draft then [.assets[] | select(.uploader.login == "github-actions[bot]" and .state == "uploaded" and .digest)] | length
+            else error("macOS dependency release must be a draft") end')
+          N=${N:-0}
           echo "bundle $ID: $N files"
           if [ "$N" -ge 6 ] && [ "${{ inputs.force }}" != true ]; then echo "need=false" >> "$GITHUB_OUTPUT"; else echo "need=true" >> "$GITHUB_OUTPUT"; fi
 
@@ -109,11 +111,15 @@ jobs:
           cd out
           { echo "# macOS dependency bundle $ID (.github/workflows/macos-deps.yml, run $GITHUB_RUN_ID): release-setup checks every download against these"
             echo "id $ID"; sha256sum onair-macos-*.tar.gz; } > macos-deps.sha256
-          if ! gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+          draft=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .draft")
+          if [[ -z "$draft" ]]; then
             gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --prerelease --target "$GITHUB_SHA" \
               --title "macOS build dependencies $ID (for CI, not an OnAir release)" \
               --notes "Homebrew libraries, build tools and FFmpeg for the macOS release jobs (.github/workflows/macos-deps.yml). Not an OnAir release."
+          elif [[ "$draft" != true ]]; then
+            echo "::error::Expected one draft for $TAG"
+            exit 1
           fi
           gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber onair-macos-*.tar.gz macos-deps.sha256
-          ls -l; echo "Commit this as .github/actions/release-setup/macos-deps.sha256:"; cat macos-deps.sha256
+          ls -l; cat macos-deps.sha256
           { echo '```'; cat macos-deps.sha256; echo '```'; } >> "$GITHUB_STEP_SUMMARY"

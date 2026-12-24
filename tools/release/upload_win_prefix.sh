@@ -2,25 +2,31 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 Kristijonas Adomaitis and OnAir contributors
 
-# Stores the Windows dependency prefix for release.yml: run this on the maintainer's Mac once, and again when tools/package/cross_deps_windows.sh or
-# packaging/windows/mingw-toolchain.cmake changes (after running cross_deps_windows.sh). The file goes on the draft release "ci-windows-prefix" of
-# adswill/OnAir-SDR: a draft is visible only to people with write access, and it never becomes a public release.
-#   tools/release/upload_win_prefix.sh [prefix folder, default ~/onair-win-prefix]
-set -eu
+# Upload only to the CI draft in the current repository.
+set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-REPO=adswill/OnAir-SDR
+REPO=${GITHUB_REPOSITORY:-konodoki/OnAir-SDR}
 TAG=ci-windows-prefix
 P=${1:-$HOME/onair-win-prefix}
-[ -f "$P/bin/libSoapySDR.dll" ] && [ -f "$P/lib/libssl.a" ] || { echo "error: $P does not look like a finished prefix (tools/package/cross_deps_windows.sh)"; exit 1; }
+for f in bin/libSoapySDR.dll lib/libssl.a lib/libusb-1.0.a lib/libavcodec.dll.a lib/libavdevice.dll.a redist/libuhd.dll redist/libusb-1.0.dll bin/libairspyhf.dll bin/libLimeSuite.dll; do
+  [ -s "$P/$f" ] || { echo "Incomplete Windows prefix: missing $f"; exit 1; }
+done
 ID=$("$ROOT/tools/package/win_prefix_id.sh")
-OUT=$(mktemp -d)/onair-win-prefix-$ID.tar.gz
-echo "packing $P as $(basename "$OUT")"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+name="onair-win-prefix-$ID.tar.gz"
+OUT="$work/$name"
 tar -C "$(dirname "$P")" -czf "$OUT" -s "#^$(basename "$P")#onair-win-prefix#" "$(basename "$P")" 2>/dev/null || tar -C "$(dirname "$P")" -czf "$OUT" --transform "s#^$(basename "$P")#onair-win-prefix#" "$(basename "$P")"
-ls -la "$OUT"
-if ! gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+digest="sha256:$(shasum -a 256 "$OUT" | cut -d' ' -f1)"
+draft=$(gh api --paginate "repos/$REPO/releases?per_page=100" --jq '.[] | select(.tag_name == "ci-windows-prefix") | [.id, .draft] | @tsv')
+if [[ -z "$draft" ]]; then
   gh release create "$TAG" --repo "$REPO" --draft --title "CI: Windows dependency prefix (draft, never published)" \
-    --notes "Used by release.yml to build the Windows packages. Replaced by tools/release/upload_win_prefix.sh. Do not publish this draft."
+    --notes "Windows build dependencies for release.yml. Keep as a draft."
+elif [[ ! "$draft" =~ ^[0-9]+[[:space:]]true$ ]]; then
+  echo "Expected a single draft for $TAG"
+  exit 1
 fi
 gh release upload "$TAG" "$OUT" --repo "$REPO" --clobber
-gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[]|"\(.name)\t\(.size)"'
-echo "done. Older onair-win-prefix-*.tar.gz files on $TAG are not removed: delete them by hand when no release branch uses them."
+actual=$(gh release view "$TAG" --repo "$REPO" --json isDraft,assets --jq \
+  'select(.isDraft) | .assets[] | select(.state=="uploaded") | [.name,.digest] | @tsv')
+grep -Fxq "$name"$'\t'"$digest" <<< "$actual" || { echo "Upload verification failed for $name"; exit 1; }

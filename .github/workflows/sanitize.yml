@@ -1,5 +1,5 @@
 # Sanitizer builds: AddressSanitizer + UndefinedBehaviorSanitizer, and ThreadSanitizer on the threaded parts.
-# Nightly and by hand (Actions tab > Sanitizers > Run workflow). Never a PR gate: sanitized builds are slow.
+# By hand (Actions tab > Sanitizers > Run workflow). Never a PR gate: sanitized builds are slow.
 # The tests run are a fixed list of core, network and threading tests; add names to the env below as they prove clean.
 name: Sanitizers
 
@@ -9,8 +9,6 @@ on:
       tests:
         description: "ctest names for the ASan/UBSan job (default: the list in this file)"
         default: ""
-  schedule:
-    - cron: "41 3 * * *"
 
 concurrency:
   group: sanitize-${{ github.ref }}
