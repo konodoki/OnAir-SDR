@@ -24,7 +24,7 @@
 # A run that fails is run again automatically once with `gh run rerun --failed` (a network error; the steps retry too); ONAIR_RELEASE_RERUNS=0 turns that off.
 set -eu
 V=${1:?usage: release.sh <x.y> [--ref BRANCH] [--apk FILE] [--windows DIR] [--dist DIR] [--reuse-runs] [--skip-ci-check] [--no-draft] [--publish]}; shift
-REPO=adswill/OnAir-SDR; TAG=v$V
+REPO=${GITHUB_REPOSITORY:-konodoki/OnAir-SDR}; TAG=v$V
 CIWAIT=""; REF=""; APK=""; WINDIR=""; DIST=""; REUSE=0; SKIPCI=0; DRAFT=1; PUBLISH=0
 while [ $# -gt 0 ]; do
   case $1 in
@@ -46,9 +46,9 @@ die() { echo "STOP: $*" >&2; exit 1; }
 say "1. Preflight"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || die "the working tree has uncommitted changes"
 SHA=$(git rev-parse HEAD)
-REMOTE_SHA=$(git ls-remote pub "refs/heads/$REF" | cut -f1)
-[ "$REMOTE_SHA" = "$SHA" ] || die "pub/$REF is ${REMOTE_SHA:-missing}, HEAD is $SHA: push the branch first (this script never pushes)"
-echo "commit $SHA on pub/$REF"
+REMOTE_SHA=$(git ls-remote "https://github.com/$REPO.git" "refs/heads/$REF" | cut -f1)
+[ "$REMOTE_SHA" = "$SHA" ] || die "$REPO/$REF is ${REMOTE_SHA:-missing}, HEAD is $SHA: push the branch first (this script never pushes)"
+echo "commit $SHA on $REPO/$REF"
 bash tools/release/check_versions.sh "$V" --final || die "version / credits / changelog checks failed (above)"
 tools/gate/run.sh --no-compile || die "the quick gate failed (above)"
 if [ $SKIPCI = 0 ]; then
