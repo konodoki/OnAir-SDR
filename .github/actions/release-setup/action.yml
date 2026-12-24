@@ -42,7 +42,7 @@ runs:
     # ---- macOS ----
     # The prebuilt bundle (.github/workflows/macos-deps.yml): the Homebrew kegs and FFmpeg as brew install and build_ffmpeg.sh made them,
     # unpacked at the same prefix, so every path inside stays right. Seconds instead of ~3.5 min of brew install and ~3.4 min of FFmpeg.
-    # Every file is checked against macos-deps.sha256 (next to this file); without a bundle for the current id the steps below install as before.
+    # On the fork, pin downloads to the GitHub digests of bot-built draft assets.
     - name: Get the prebuilt macOS dependencies
       if: inputs.plat == 'macos' && runner.arch == 'ARM64'
       id: mdeps
@@ -52,17 +52,28 @@ runs:
         set -eu
         D=.github/actions/release-setup; ID=$(python3 $D/macos_deps.py id); PIN="$GITHUB_WORKSPACE/$D/macos-deps.sha256"
         slow() {
-          echo "::warning title=macOS dependencies installed the slow way::$1. Installing with Homebrew and building FFmpeg instead (~7 min more per macOS job). Run the workflow macOS dependency bundle (macos-deps.yml) and commit the macos-deps.sha256 it prints."
+          echo "::warning title=macOS dependencies installed the slow way::$1. Installing with Homebrew and building FFmpeg instead (~7 min more per macOS job). Check macos-deps.yml."
           echo "have=false" >> "$GITHUB_OUTPUT"; exit 0
         }
-        grep -qx "id $ID" "$PIN" || slow "macos-deps.sha256 is not for the bundle id $ID"
+        if [[ "$GITHUB_REPOSITORY" == konodoki/OnAir-SDR ]]; then
+          PIN="$RUNNER_TEMP/macos-deps.sha256"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" --jq "
+            .[] | select(.draft and .tag_name == \"macos-deps-$ID\") | .assets[] |"'
+            select(.uploader.login == "github-actions[bot]" and .state == "uploaded" and (.digest | startswith("sha256:"))) |
+            [.digest[7:], .name] | join("  ")' > "$PIN" || slow "bundle $ID unavailable"
+          [[ -s "$PIN" ]] || slow "no bot-built dependencies for $ID"
+        else
+          grep -qx "id $ID" "$PIN" || slow "macos-deps.sha256 is not for the bundle id $ID"
+        fi
         if [ "$ARCH" = x86_64 ]; then F="onair-macos-tools-arm64.tar.gz onair-macos-libs-x86_64.tar.gz"; else F="onair-macos-libs-arm64.tar.gz"; fi
         F="$F onair-macos-ffmpeg-$ARCH.tar.gz"; W="$RUNNER_TEMP/macos-deps"; mkdir -p "$W"
         P=""; for f in $F; do P="$P -p $f"; done
         tools/release/retry.sh -n 3 gh release download "macos-deps-$ID" --repo "$GITHUB_REPOSITORY" $P -D "$W" --clobber || slow "no bundle macos-deps-$ID on the releases"
-        # every file needs its pinned line: a file without one would pass shasum -c unchecked
-        for f in $F; do grep -q "  $f\$" "$PIN" || { echo "::error::no sha256 for $f in macos-deps.sha256"; exit 1; }; done
-        (cd "$W" && for f in $F; do grep "  $f\$" "$PIN"; done | shasum -a 256 -c) || { echo "::error::a downloaded macOS dependency file does not match macos-deps.sha256"; exit 1; }
+        for f in $F; do
+          digest=$(awk -v file="$f" '$2 == file {print $1}' "$PIN")
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]] || { echo "::error::Missing or invalid checksum for $f"; exit 1; }
+          echo "$digest  $W/$f" | shasum -a 256 -c -
+        done
         if [ "$ARCH" = x86_64 ]; then
           # Homebrew's Intel prefix, as the Intel Homebrew would have made it (make_dmg.sh and bundle_macos.py read only /usr/local)
           # -R: the image has root-owned folders inside (lib/pkgconfig, share/man), into which the links go
@@ -146,9 +157,7 @@ runs:
         ID=$(tools/package/win_prefix_id.sh)
         if ! tools/release/retry.sh -n 3 gh release download ci-windows-prefix --repo "$GITHUB_REPOSITORY" -p "onair-win-prefix-$ID.tar.gz" -D "$RUNNER_TEMP/pfx" --clobber; then
           echo "::error::no onair-win-prefix-$ID.tar.gz on the draft release ci-windows-prefix: run the workflow Windows prefix (win-prefix.yml), or tools/release/upload_win_prefix.sh (docs/CI-FAST.md)"
-          echo "have=false" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then exit 1; fi   # a release tag must not ship without the Windows files; a beta or manual run only warns
-          exit 0
+          exit 1
         fi
         python3 tools/package/unpack_win_prefix.py "$RUNNER_TEMP/pfx/onair-win-prefix-$ID.tar.gz" "$HOME/onair-win-prefix"
         echo "have=true" >> "$GITHUB_OUTPUT"

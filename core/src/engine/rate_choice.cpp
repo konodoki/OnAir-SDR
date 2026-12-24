@@ -59,7 +59,7 @@ std::vector<RateEntry> rateEntries(const RateLimits& L, double modeMinHz) {
     else ask.assign(std::begin(kLadder), std::end(kLadder));
     // the wide captures of multi-channel TV (a LimeSDR, USRP, BladeRF, PlutoSDR): only for a radio that says it runs above 20 Msps
     if (!allSingle(L) && L.maxHz > 20e6 + 1) {
-        static const double kWide[] = {25e6, 30.72e6, 40e6, 50e6, 56e6, 61.44e6};
+        static const double kWide[] = {25e6, 30.72e6, 40e6, 50e6, 56e6, 61.44e6, 122.88e6};
         for (double w : kWide) if (w <= L.maxHz + 1) ask.push_back(w);
     }
     std::vector<RateEntry> out;

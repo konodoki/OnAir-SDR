@@ -5,6 +5,7 @@
 // picker (Scan / Listen / Decode / Off), the task it is doing now, and the Auto roles switch. What is shown is decided in radios_vm.h
 // (tests/scan/test_scan_radios_vm.cpp); the pool that holds the roles is radiosvm::Board.
 #include "radios_vm.h"
+#include "dect2/engine/rate_choice.h"
 #include "../app.h"
 #include "../ui/kit/kit.h"
 #include "../ui/ui_common.h"
@@ -91,7 +92,7 @@ void radiosTab(App& a) {
     for (int i = 0; i < (int)a.devices.size(); i++) {
         const auto& d = a.devices[i];
         if (!d.isRadio() || !d.canReceive) continue;   // a transmit-only radio neither scans nor listens
-        in.push_back({i, d.name, d.serial, d.board, d.maxRateHz, d.minFreqHz, d.maxFreqHz});
+        in.push_back({i, d.name, d.serial, d.board, d.maxRateHz, dect2::rxTuneMinHz(d), d.maxFreqHz});
     }
     gBoard.sync(in);
 

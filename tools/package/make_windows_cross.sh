@@ -36,7 +36,7 @@ TLS_CMAKE=OFF; [ -f "$P/lib/libssl.a" ] && TLS_CMAKE=ON || echo "warning: no Ope
 GEN=""; command -v ninja >/dev/null 2>&1 && GEN="-G Ninja"   # Ninja plus ccache (CMake picks it up) make a repeat build several times faster
 # Precompiled headers where the cache can share what was compiled with them (release.yml sets CCACHE_PCH_EXTSUM; tools/ci_pch_sum.py)
 PCH=OFF; [ -z "${CCACHE_PCH_EXTSUM:-}" ] || PCH=ON
-cmake --fresh $GEN -S . -B $BUILD -DDECT2_PCH=$PCH "-DCMAKE_TOOLCHAIN_FILE=$PWD/packaging/windows/mingw-toolchain.cmake" -DCMAKE_BUILD_TYPE=Release -DDECT2_BUILD_APP=ON -DDECT2_BUILD_TESTS=ON -DDECT2_HAVE_HAMLIB=$HAMLIB_CMAKE -DDECT2_WITH_SOAPY=ON -DDECT2_WITH_TLS=$TLS_CMAKE -DOPENSSL_ROOT_DIR=$P -DOPENSSL_USE_STATIC_LIBS=TRUE -DONAIR_WIN_SOAPY=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >/dev/null
+cmake --fresh $GEN -S . -B $BUILD -DONAIR_VERSION="$VERSION" -DDECT2_PCH=$PCH "-DCMAKE_TOOLCHAIN_FILE=$PWD/packaging/windows/mingw-toolchain.cmake" -DCMAKE_BUILD_TYPE=Release -DDECT2_BUILD_APP=ON -DDECT2_BUILD_TESTS=ON -DDECT2_HAVE_HAMLIB=$HAMLIB_CMAKE -DDECT2_WITH_SOAPY=ON -DDECT2_WITH_TLS=$TLS_CMAKE -DOPENSSL_ROOT_DIR=$P -DOPENSSL_USE_STATIC_LIBS=TRUE -DONAIR_WIN_SOAPY=ON -DCMAKE_POLICY_VERSION_MINIMUM=3.5 >/dev/null
 [ $PCH = OFF ] || python3 tools/ci_pch_sum.py --build-dir $BUILD --targets all
 [ -z "${ONAIR_PREBUILD_PART:-}" ] || exec tools/package/prebuild_part.sh $BUILD dect2 dect2cli dect2scan onair-server onair-extcap   # release.yml: one compile part only
 cmake --build $BUILD -j"$(sysctl -n hw.ncpu 2>/dev/null || nproc)" --target dect2 dect2cli dect2scan onair-server onair-extcap

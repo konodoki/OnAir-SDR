@@ -5,6 +5,7 @@
 // whether the selected radio fits it. Nothing is parsed from the blurbs; the rows stay as they are (mode_picker_logic.h has the rules).
 #include "../app.h"
 #include "dect2/engine/mode_tuning.h"
+#include "dect2/engine/rate_choice.h"
 #include "mode_picker_logic.h"
 #include "dect2/codec/codec_registry.h"
 #include "dect2/dstar/dstar_ambe.h"
@@ -51,7 +52,7 @@ static modepick::Radio radioOf(const App& a) {
     if (a.devIdx < 0 || a.devIdx >= (int)a.devices.size()) return r;
     const DeviceInfo& d = a.devices[a.devIdx];
     if (!d.isRadio()) return r;   // test signal, file, sound card: everything is fine
-    r.known = true; r.minHz = d.minFreqHz; r.maxHz = d.maxFreqHz; r.maxRateHz = d.maxRateHz;
+    r.known = true; r.minHz = dect2::rxTuneMinHz(d); r.maxHz = d.maxFreqHz; r.maxRateHz = d.maxRateHz;
     return r;
 }
 

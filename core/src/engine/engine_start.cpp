@@ -633,7 +633,7 @@ void Engine::configureDecoderReceivers(const DeviceInfo& dev, const TuneSettings
     // the steps stay where the radio tunes (behind a converter the radio's range is not the antenna's: not known)
     if (wants(rxSpecan_)) {
         const bool conv = converterFromRadio(tune.radio).active;
-        rxSpecan_.setTuneRange(conv ? 0 : dev.minFreqHz, conv ? 0 : dev.maxFreqHz);
+        rxSpecan_.setTuneRange(conv ? 0 : rxTuneMinHz(dev, srcRate_), conv ? 0 : dev.maxFreqHz);
     }
     if (wants(rxAstro_)) rxAstro_.configure(rate_);
     if (wants(rxAstro_)) rxAstro_.setLogCallback([this](const std::string& s) { rxLog(s); });

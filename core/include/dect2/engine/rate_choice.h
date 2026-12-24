@@ -5,6 +5,7 @@
 // The sample rates the app offers for a mode on a radio, and the check of a typed one (the "Sample rate" control under the frequency).
 // Pure functions of the radio's limits and the mode's minimum: tests/engine/test_rate_choice.cpp.
 #include "dect2/source/source.h"
+#include <algorithm>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,6 +19,14 @@ struct RateLimits {
 
 // The limits of a radio: what its driver said, a HackRF's 2 to 20 Msps. Files and the test signal have none (both 0).
 RateLimits rateLimitsOf(const DeviceInfo& d);
+
+// Lowest selectable RX centre. A fixed-rate sweep needs its entire output span inside the hardware capture.
+inline double rxTuneMinHz(const DeviceInfo& d, double spanHz = 0) {
+    if (d.board != "omnicore" || d.minFreqHz != 47e6) return d.minFreqHz;
+    const double width = std::max(spanHz, d.minRateHz);
+    const double spare = std::max(0.0, d.maxRateHz - width - 1000);
+    return std::max(1e3, d.minFreqHz - spare / 2);
+}
 
 // The rate the radio really runs at when asked for `hz`: the smallest it offers at or above it (as the drivers pick), else its fastest; `hz`
 // itself when nothing is known.

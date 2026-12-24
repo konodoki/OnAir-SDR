@@ -39,7 +39,7 @@ bool modeSwitchKeepsRadio(App& a, int oldFam, int oldDev) {
     in.newMinRateHz = modeMinSampleRate(a);
     in.curBasebandHz = curBb; in.newBasebandHz = a.tune.basebandFilterHz;
     in.newCenterHz = a.tune.centerHz;
-    in.radioMinHz = d.minFreqHz; in.radioMaxHz = d.maxFreqHz;
+    in.radioMinHz = dect2::rxTuneMinHz(d); in.radioMaxHz = d.maxFreqHz;
     return !modeswitch::restartNeeded(in);
 }
 void modeSwitchRetune(App& a) {

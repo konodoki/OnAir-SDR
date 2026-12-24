@@ -2,6 +2,7 @@
 # Rust target, and the browser dependencies prefix restored from the cache (env DEPS_HIT=true when it was there). Sets EMVER (the exact
 # emcc version) and CCACHE_COMPILERCHECK from it, and the pkg-config / CMake prefix variables.
 name: web-setup
+description: Install the browser build tools and restore the Emscripten dependency cache
 inputs:
   emsdk:
     description: "Emscripten SDK version for emsdk install"

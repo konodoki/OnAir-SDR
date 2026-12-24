@@ -6,9 +6,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag to check"
-        default: "v0.2.5"
-        required: true
+        description: "Release tag (empty selects the latest published release)"
+        required: false
+      run_id:
+        description: "Alternatively, check the windows-x64 artifact from a Release run"
+        required: false
+
+permissions:
+  actions: read
+  contents: read
 
 jobs:
   check:
@@ -19,10 +25,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ inputs.tag }}
+      RUN_ID: ${{ inputs.run_id }}
     steps:
       - name: Download the release files
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p '*windows-x64.zip' -p '*windows-x64-setup.exe' -D dl
+          if [ -n "$RUN_ID" ]; then
+            gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" -n windows-x64 -D dl
+          else
+            gh release download ${TAG:+"$TAG"} --repo "$GITHUB_REPOSITORY" -p '*windows-x64.zip' -p '*windows-x64-setup.exe' -D dl
+          fi
           ls -la dl
           unzip -q dl/*windows-x64.zip -d zip
           echo "ZIPDIR=$(ls -d zip/*/)" >> "$GITHUB_ENV"
