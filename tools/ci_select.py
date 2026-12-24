@@ -28,7 +28,7 @@ SHARED = {"dsp", "engine", "common", "fec", "source", "session", "sessionmodes",
 HUB_PREFIX = ("core/src/engine/", "core/include/dect2/engine", "core/src/session/", "core/include/dect2/session", "app/main", "app/app.",
               "app/ui/", "core/src/source/", "core/include/dect2/source")
 # the checks that protect the whole program run on every change, whatever its area: the real tests behind tools/gate/gate_check.py included
-SMOKE = ["bandwidth", "direction", "u8file", "ros_detect", "atsc_fec", "dme", "sync", "i18n", "gui_rules", "credits", "mode_numbers", "web_safety"]
+SMOKE = ["bandwidth", "direction", "u8file", "ros_detect", "atsc_fec", "dme", "sync", "i18n", "gui_rules", "credits", "mode_numbers", "web_safety", "omnicore"]
 # web/ and relay/ are not here: the JavaScript tests have no build target of their own, so a change there selects every non-slow test
 NO_TEST_PREFIX = ("docs/", "android/", "firmware/", "packaging/", "shots/", "scratchpad/", "assets/", "LICENSES/",
                   ".github/workflows/android", ".github/workflows/release", ".github/workflows/nix", ".github/workflows/sens",
@@ -40,7 +40,7 @@ INC_ROOTS = ("core/include", "core/src", "app", "tests", ".", "sdk/include", "se
 CHEAP_S = 5.0
 PLATFORM_RX = re.compile(r"gui|app|ui_|_ui|i18n|file|path|store|prefs|settings|session|record|wav|sigmf|export|import|audio|sound|net|http|tcp|udp|"
                          r"server|socket|web|device|usb|soapy|hackrf|rtl|airspy|source|plugin|thread|timing|clock|time_|unicode|utf|font|shot|"
-                         r"credits|mode_numbers|tx_|_tx|codec|ffmpeg|hamlib|cat_|serial")
+                         r"credits|mode_numbers|tx_|_tx|codec|ffmpeg|hamlib|cat_|serial|omnicore")
 DEFAULT_COST = 5.0   # seconds of a test with no measured time (a new test)
 SERIAL_SLOTS = 4     # ctest -j4: a RUN_SERIAL test keeps the other three slots idle
 

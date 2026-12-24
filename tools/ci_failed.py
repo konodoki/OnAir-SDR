@@ -18,7 +18,7 @@ def main():
     ap.add_argument("--logs", required=True, help="directory with the downloaded shard artifacts (ctest-*.log anywhere below)")
     ap.add_argument("--os", required=True)
     ap.add_argument("--ref", required=True)
-    ap.add_argument("--repo", default="adswill/OnAir-SDR")
+    ap.add_argument("--repo", default=os.environ.get("GITHUB_REPOSITORY", "konodoki/OnAir-SDR"))
     a = ap.parse_args()
     failed = {}
     for f in glob.glob(os.path.join(a.logs, "**", "ctest-*.log"), recursive=True):

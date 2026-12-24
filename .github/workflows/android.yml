@@ -1,5 +1,5 @@
 # Android app (android/): builds the APK. It never publishes anything: the APK is a workflow artifact only.
-#  - a version tag (v0.3.0, v0.3.0-beta.1) and "Run workflow" by hand: libonair.so (the desktop core for arm64-v8a, Rust included) +
+#  - Release all (including version tags) and "Run workflow" by hand: libonair.so (the desktop core for arm64-v8a, Rust included) +
 #    the signed release APK. Signing comes from repository secrets (android/README.md, "Signing"); without them the APK is unsigned.
 #  - a push to an android-* branch that touches android/: a quick check without the native library (JNI table, Kotlin compile,
 #    debug APK), so the Android work can be tested on GitHub instead of a laptop.
@@ -7,11 +7,16 @@ name: Android
 
 on:
   push:
-    tags: ['v*']
     branches: ['android-*']
     paths: ['android/**', '.github/workflows/android.yml']
-  schedule:
-    - cron: "47 3 * * *"   # nightly: the native link check below (and the ccache it saves, which a run on any branch can restore)
+  workflow_call:
+    inputs:
+      release_version: { type: string, required: true }
+    secrets:
+      ANDROID_KEYSTORE_BASE64: { required: true }
+      ANDROID_KEYSTORE_PASSWORD: { required: true }
+      ANDROID_KEY_ALIAS: { required: true }
+      ANDROID_KEY_PASSWORD: { required: false }
   workflow_dispatch:
     inputs:
       link:
@@ -28,7 +33,7 @@ on:
         default: false
 
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ inputs.release_version && github.run_id || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -46,7 +51,7 @@ env:
 jobs:
   check:
     name: Kotlin check (no native library)
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/') || (github.event_name == 'workflow_dispatch' && !inputs.native && !inputs.debug && !inputs.link)
+    if: inputs.release_version == '' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.native && !inputs.debug && !inputs.link))
     runs-on: ubuntu-24.04
     defaults: { run: { working-directory: android } }
     steps:
@@ -125,7 +130,7 @@ jobs:
     name: Release APK (arm64-v8a)
     # schedule: the nightly builds libonair.so only and saves its ccache under main, so a release tag starts warm (5.0: the 4.9 APK spent 25 min
     # compiling: its cache was only saved by releases and had long been evicted by the next one)
-    if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.native || inputs.debug) && !inputs.link)
+    if: inputs.release_version != '' || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.native || inputs.debug) && !inputs.link)
     runs-on: ubuntu-24.04        # was macos-15: on 5.6's release day the job waited 15 min for a Mac and was cancelled; the NDK builds the same on Linux
     timeout-minutes: 120
     steps:
@@ -144,8 +149,14 @@ jobs:
       - uses: ./.github/actions/android-native-deps
         with: { ndk: "${{ env.NDK_VERSION }}", cmake: "${{ env.CMAKE_VERSION }}" }
       - name: Version
+        env:
+          VERSION: ${{ inputs.release_version }}
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then echo "ONAIR_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"; fi
+          if [[ -n "$VERSION" ]]; then
+            echo "ONAIR_VERSION=$VERSION" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "ONAIR_VERSION=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+          fi
       - name: Restore ccache
         uses: actions/cache/restore@v6
         with:
@@ -180,6 +191,10 @@ jobs:
         env:
           KS_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
+          if [[ -z "$KS_B64" && -n "${{ inputs.release_version }}" ]]; then
+            echo "::error::A full release requires the Android signing secrets"
+            exit 1
+          fi
           if [ -z "$KS_B64" ]; then echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: the APK is built unsigned"; echo "have=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           umask 077
           echo "$KS_B64" | base64 --decode > "$RUNNER_TEMP/onair-release.jks"
@@ -199,7 +214,7 @@ jobs:
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
       - name: Remove the signing key
-        if: always() && steps.signing.outputs.have == 'true'
+        if: always()
         run: rm -f "$RUNNER_TEMP/onair-release.jks"
       - name: Name the APK
         if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.debug)
@@ -209,6 +224,10 @@ jobs:
           for f in android/app/build/outputs/apk/release/*.apk; do
             case "$f" in *unsigned*) cp "$f" "out/OnAir-$V-android-unsigned.apk" ;; *) cp "$f" "out/OnAir-$V-android.apk" ;; esac
           done
+          if [[ "${{ steps.signing.outputs.have }}" == true ]]; then
+            signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+            "$signer" verify --verbose --print-certs "out/OnAir-$V-android.apk"
+          fi
           ls -la out
       - uses: actions/upload-artifact@v7
         if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || !inputs.debug)
